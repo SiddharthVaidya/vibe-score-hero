@@ -45,7 +45,16 @@ const buildAnswerMap = (questions, source = {}) =>
     return accumulator;
   }, {});
 
-const makeWhatsAppUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+const isMobileDevice = () =>
+  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+const makeWhatsAppUrl = (text) => {
+  const encodedText = encodeURIComponent(text);
+  if (isMobileDevice()) {
+    return `whatsapp://send?text=${encodedText}`;
+  }
+  return `https://web.whatsapp.com/send?text=${encodedText}`;
+};
 
 function App() {
   const [matches, setMatches] = useState([]);
@@ -59,6 +68,21 @@ function App() {
   const [actualStats, setActualStats] = useState({});
   const [lastSubmittedPrediction, setLastSubmittedPrediction] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const openWhatsAppWithFallback = async (messageText) => {
+    const popup = window.open(makeWhatsAppUrl(messageText), "_blank", "noopener,noreferrer");
+    if (popup) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(messageText);
+      toast.info("WhatsApp is restricted in this browser/network. Message copied — paste it manually in WhatsApp.");
+    } catch {
+      window.prompt("Copy this message and paste in WhatsApp:", messageText);
+      toast.error("Unable to open WhatsApp directly. Please share manually.");
+    }
+  };
 
   const inviteUrl = useMemo(() => {
     if (!selectedMatchId) return "";
@@ -209,17 +233,17 @@ function App() {
     }
   };
 
-  const handleInviteShare = () => {
+  const handleInviteShare = async () => {
     if (!selectedMatch || !inviteUrl) {
       toast.error("Select a match first");
       return;
     }
 
     const text = `Join our Cricket Prediction Challenge!\n\nMatch: ${selectedMatch.name}\nSubmit your picks here: ${inviteUrl}`;
-    window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
+    await openWhatsAppWithFallback(text);
   };
 
-  const handleShareMyPicks = () => {
+  const handleShareMyPicks = async () => {
     if (!selectedMatch || !lastSubmittedPrediction || !inviteUrl) {
       toast.error("Submit your prediction first");
       return;
@@ -230,17 +254,36 @@ function App() {
       .join("\n");
 
     const text = `I submitted my picks for ${selectedMatch.name}!\n\nName: ${lastSubmittedPrediction.participant_name}\n${picks}\n\nThink you can beat me? Join here: ${inviteUrl}`;
-    window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
+    await openWhatsAppWithFallback(text);
   };
 
-  const finalResultShareUrl = useMemo(() => {
-    if (!results || !inviteUrl) return "";
+  const handleShareFinalResult = async () => {
+    if (!results || !inviteUrl) {
+      toast.error("Finalize results first");
+      return;
+    }
+
     const winnerLine = results.winners.length
       ? `Winner(s): ${results.winners.join(", ")}`
       : "No winner yet";
     const text = `Cricket Prediction Result\nMatch: ${results.match_name}\n${winnerLine}\nFull leaderboard available in app: ${inviteUrl}`;
-    return makeWhatsAppUrl(text);
-  }, [results, inviteUrl]);
+    await openWhatsAppWithFallback(text);
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!inviteUrl) {
+      toast.error("Select a match first");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      toast.success("Invite link copied");
+    } catch {
+      window.prompt("Copy invite link:", inviteUrl);
+      toast.info("Clipboard blocked in this browser. Use the copy popup instead.");
+    }
+  };
 
   return (
     <ThemeProvider attribute="class" forcedTheme="dark" defaultTheme="dark" enableSystem={false}>
@@ -536,15 +579,13 @@ function App() {
 
                 {!!results && (
                   <Button
-                    asChild
+                    onClick={handleShareFinalResult}
                     variant="outline"
                     className="h-11 rounded-xl border-accent/60 bg-accent/10 text-accent hover:bg-accent/20"
                     data-testid="share-final-results-button"
                   >
-                    <a href={finalResultShareUrl} target="_blank" rel="noreferrer noopener">
-                      <Share2 className="h-4 w-4" />
-                      Share Final Result
-                    </a>
+                    <Share2 className="h-4 w-4" />
+                    Share Final Result
                   </Button>
                 )}
               </CardContent>
@@ -553,14 +594,24 @@ function App() {
         </main>
 
         <div className="fixed bottom-6 left-1/2 z-40 w-[90%] max-w-sm -translate-x-1/2" data-testid="floating-share-container">
-          <Button
-            onClick={handleInviteShare}
-            className="h-12 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_20px_rgba(223,255,0,0.25)] hover:bg-primary/90"
-            data-testid="floating-share-invite-button"
-          >
-            <Share2 className="h-4 w-4" />
-            Challenge Friends on WhatsApp
-          </Button>
+          <div className="space-y-2">
+            <Button
+              onClick={handleInviteShare}
+              className="h-12 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_20px_rgba(223,255,0,0.25)] hover:bg-primary/90"
+              data-testid="floating-share-invite-button"
+            >
+              <Share2 className="h-4 w-4" />
+              Challenge Friends on WhatsApp
+            </Button>
+            <Button
+              onClick={handleCopyInviteLink}
+              variant="outline"
+              className="h-10 w-full rounded-2xl border-border/70 bg-background/80 text-xs uppercase tracking-[0.12em]"
+              data-testid="floating-copy-invite-link-button"
+            >
+              Copy Invite Link
+            </Button>
+          </div>
         </div>
 
         <Toaster richColors position="top-center" />
