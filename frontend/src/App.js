@@ -1,53 +1,576 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { ThemeProvider } from "next-themes";
+import { motion } from "framer-motion";
+import {
+  Activity,
+  PlusCircle,
+  Share2,
+  Trophy,
+  UserRound,
+  Users,
+  Zap,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Toaster, toast } from "@/components/ui/sonner";
+import {
+  createMatch,
+  fetchMatchDetails,
+  fetchMatches,
+  fetchPredictions,
+  fetchResults,
+  finalizeMatch,
+  submitPrediction,
+} from "@/lib/api";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+const entryMotion = {
+  initial: { opacity: 0, y: 24 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.2 },
+  transition: { duration: 0.35 },
+};
 
-const Home = () => {
-  const helloWorldApi = async () => {
+const buildAnswerMap = (questions, source = {}) =>
+  questions.reduce((accumulator, question) => {
+    accumulator[question.key] = source[question.key] ?? "";
+    return accumulator;
+  }, {});
+
+const makeWhatsAppUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+function App() {
+  const [matches, setMatches] = useState([]);
+  const [selectedMatchId, setSelectedMatchId] = useState("");
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [predictions, setPredictions] = useState([]);
+  const [results, setResults] = useState(null);
+  const [newMatchName, setNewMatchName] = useState("");
+  const [participantName, setParticipantName] = useState("");
+  const [answers, setAnswers] = useState({});
+  const [actualStats, setActualStats] = useState({});
+  const [lastSubmittedPrediction, setLastSubmittedPrediction] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const inviteUrl = useMemo(() => {
+    if (!selectedMatchId) return "";
+    return `${window.location.origin}?match=${selectedMatchId}`;
+  }, [selectedMatchId]);
+
+  const loadMatches = async (preferredMatchId = "") => {
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      setIsLoading(true);
+      const list = await fetchMatches();
+      setMatches(list);
+
+      const queryMatchId = new URLSearchParams(window.location.search).get("match");
+      const candidateId =
+        preferredMatchId ||
+        selectedMatchId ||
+        (queryMatchId && list.some((item) => item.id === queryMatchId) ? queryMatchId : "") ||
+        list[0]?.id ||
+        "";
+      setSelectedMatchId(candidateId);
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to load matches");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadSelectedMatch = async (matchId) => {
+    if (!matchId) {
+      setSelectedMatch(null);
+      setPredictions([]);
+      setResults(null);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const [detail, predictionRows] = await Promise.all([
+        fetchMatchDetails(matchId),
+        fetchPredictions(matchId),
+      ]);
+      setSelectedMatch(detail);
+      setPredictions(predictionRows);
+      setAnswers(buildAnswerMap(detail.questions));
+      setActualStats(buildAnswerMap(detail.questions, detail.actual_stats));
+
+      if (detail.status === "finalized") {
+        const finalizedResults = await fetchResults(matchId);
+        setResults(finalizedResults);
+      } else {
+        setResults(null);
+      }
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to load match details");
+    } finally {
+      setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    helloWorldApi();
+    loadMatches();
   }, []);
 
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+  useEffect(() => {
+    loadSelectedMatch(selectedMatchId);
+  }, [selectedMatchId]);
 
-function App() {
+  const handleCreateMatch = async () => {
+    if (!newMatchName.trim()) {
+      toast.error("Please enter a match name");
+      return;
+    }
+    try {
+      setIsLoading(true);
+      const created = await createMatch(newMatchName.trim());
+      setNewMatchName("");
+      toast.success("Match created");
+      await loadMatches(created.id);
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to create match");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePredictionSubmit = async () => {
+    if (!selectedMatch) return;
+    if (!participantName.trim()) {
+      toast.error("Participant name is required");
+      return;
+    }
+
+    const allFilled = selectedMatch.questions.every((question) =>
+      String(answers[question.key] ?? "").trim(),
+    );
+    if (!allFilled) {
+      toast.error("Please answer every prediction question");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const prediction = await submitPrediction(selectedMatchId, {
+        participant_name: participantName.trim(),
+        answers,
+      });
+      setLastSubmittedPrediction(prediction);
+      setPredictions(await fetchPredictions(selectedMatchId));
+      toast.success("Prediction submitted. You can now share your picks.");
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to submit prediction");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleFinalize = async () => {
+    if (!selectedMatch) return;
+
+    const allStatsFilled = selectedMatch.questions.every((question) =>
+      String(actualStats[question.key] ?? "").trim(),
+    );
+    if (!allStatsFilled) {
+      toast.error("Please post all actual match stats before finalizing");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const finalized = await finalizeMatch(selectedMatchId, { actual_stats: actualStats });
+      setResults(finalized);
+      setSelectedMatch((previous) =>
+        previous
+          ? {
+              ...previous,
+              status: "finalized",
+              actual_stats: finalized.actual_stats,
+              winners: finalized.winners,
+            }
+          : previous,
+      );
+      toast.success("Results finalized and leaderboard published");
+      await loadMatches(selectedMatchId);
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to finalize results");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleInviteShare = () => {
+    if (!selectedMatch || !inviteUrl) {
+      toast.error("Select a match first");
+      return;
+    }
+
+    const text = `🏏 Join our Cricket Prediction Challenge!\n\nMatch: ${selectedMatch.name}\nSubmit your picks here: ${inviteUrl}`;
+    window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
+  };
+
+  const handleShareMyPicks = () => {
+    if (!selectedMatch || !lastSubmittedPrediction || !inviteUrl) {
+      toast.error("Submit your prediction first");
+      return;
+    }
+
+    const picks = selectedMatch.questions
+      .map((question) => `• ${question.label}: ${lastSubmittedPrediction.answers[question.key]}`)
+      .join("\n");
+
+    const text = `🏏 I submitted my picks for ${selectedMatch.name}!\n\nName: ${lastSubmittedPrediction.participant_name}\n${picks}\n\nThink you can beat me? Join here: ${inviteUrl}`;
+    window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
+  };
+
+  const finalResultShareUrl = useMemo(() => {
+    if (!results || !inviteUrl) return "";
+    const winnerLine = results.winners.length
+      ? `🏆 Winner(s): ${results.winners.join(", ")}`
+      : "🏆 No winner yet";
+    const text = `Cricket Prediction Result\nMatch: ${results.match_name}\n${winnerLine}\nFull leaderboard available in app: ${inviteUrl}`;
+    return makeWhatsAppUrl(text);
+  }, [results, inviteUrl]);
+
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <ThemeProvider attribute="class" forcedTheme="dark" defaultTheme="dark" enableSystem={false}>
+      <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground" data-testid="cricket-predictor-page">
+        <div className="pointer-events-none absolute inset-0 opacity-20">
+          <img
+            src="https://images.unsplash.com/photo-1629213506821-66c3c5c99446?q=80&w=2000&auto=format&fit=crop"
+            alt="stadium texture"
+            className="h-full w-full object-cover object-center"
+            data-testid="page-background-texture"
+          />
+        </div>
+        <div className="stadium-grid pointer-events-none absolute inset-0" />
+
+        <main className="relative mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 px-4 pb-32 pt-4">
+          <header
+            className="sticky top-0 z-30 flex items-center justify-between rounded-2xl border border-border/40 bg-background/80 px-4 py-3 backdrop-blur-xl"
+            data-testid="match-header"
+          >
+            <div>
+              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground" data-testid="header-caption">
+                Prediction Arena
+              </p>
+              <h1
+                className="font-heading text-2xl uppercase tracking-tight sm:text-4xl"
+                data-testid="header-match-title"
+              >
+                {selectedMatch?.name || "Create or select a match"}
+              </h1>
+            </div>
+            <div
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
+                selectedMatch?.status === "finalized"
+                  ? "border-accent/70 bg-accent/15 text-accent"
+                  : "border-primary/70 bg-primary/15 text-primary"
+              }`}
+              data-testid="header-match-status"
+            >
+              <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
+              {selectedMatch?.status || "idle"}
+            </div>
+          </header>
+
+          <motion.section {...entryMotion}>
+            <Card className="glass-surface border-border/60 shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="match-setup-card">
+              <CardHeader className="space-y-2">
+                <CardTitle className="font-heading text-3xl uppercase tracking-tight">Match Setup</CardTitle>
+                <CardDescription data-testid="match-count-info">
+                  Track multiple matches and let players submit predictions from a shareable WhatsApp link.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="new-match" data-testid="create-match-label">
+                    New Match Name
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="new-match"
+                      value={newMatchName}
+                      onChange={(event) => setNewMatchName(event.target.value)}
+                      placeholder="India vs Australia - 2nd ODI"
+                      className="h-11 border-input/90 bg-muted/50"
+                      data-testid="create-match-name-input"
+                    />
+                    <Button
+                      onClick={handleCreateMatch}
+                      className="h-11 min-w-11 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+                      data-testid="create-match-button"
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground" data-testid="match-selector-label">
+                      Select Match
+                    </p>
+                    <span className="text-xs text-muted-foreground" data-testid="match-total-count">
+                      {matches.length} total
+                    </span>
+                  </div>
+                  <div className="flex gap-3 overflow-x-auto pb-1" data-testid="match-selector-list">
+                    {matches.map((match) => (
+                      <button
+                        type="button"
+                        key={match.id}
+                        onClick={() => setSelectedMatchId(match.id)}
+                        className={`min-w-[220px] rounded-xl border px-4 py-3 text-left transition-transform duration-300 hover:-translate-y-0.5 ${
+                          selectedMatchId === match.id
+                            ? "border-primary bg-primary/10 shadow-[0_0_16px_rgba(223,255,0,0.18)]"
+                            : "border-border/70 bg-card/70"
+                        }`}
+                        data-testid={`match-select-button-${match.id}`}
+                      >
+                        <p className="font-heading text-lg uppercase tracking-wide" data-testid={`match-name-${match.id}`}>
+                          {match.name}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                          <span data-testid={`match-status-${match.id}`}>{match.status}</span>
+                          <span data-testid={`match-predictions-count-${match.id}`}>
+                            {match.predictions_count} picks
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.section>
+
+          <motion.section {...entryMotion}>
+            <Card className="glass-surface border-border/60" data-testid="prediction-card">
+              <CardHeader>
+                <CardTitle className="font-heading text-3xl uppercase tracking-tight">Submit Prediction</CardTitle>
+                <CardDescription data-testid="prediction-description">
+                  Enter your name and answer all fixed match questions.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="participant-name" data-testid="participant-name-label">
+                    Participant Name
+                  </Label>
+                  <Input
+                    id="participant-name"
+                    value={participantName}
+                    onChange={(event) => setParticipantName(event.target.value)}
+                    placeholder="Your name"
+                    className="h-11 border-input/90 bg-muted/50"
+                    data-testid="participant-name-input"
+                  />
+                </div>
+
+                {selectedMatch?.questions?.map((question) => (
+                  <div key={question.key} className="space-y-2 rounded-xl border border-border/60 bg-card/70 p-4">
+                    <Label htmlFor={`prediction-${question.key}`} data-testid={`prediction-question-label-${question.key}`}>
+                      {question.label}
+                    </Label>
+                    <Input
+                      id={`prediction-${question.key}`}
+                      type={question.answer_type === "number" ? "number" : "text"}
+                      value={answers[question.key] ?? ""}
+                      onChange={(event) =>
+                        setAnswers((previous) => ({ ...previous, [question.key]: event.target.value }))
+                      }
+                      placeholder={question.placeholder}
+                      className="h-11 border-input/90 bg-muted/50"
+                      data-testid={`prediction-input-${question.key}`}
+                    />
+                  </div>
+                ))}
+
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <Button
+                    onClick={handlePredictionSubmit}
+                    className="h-11 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+                    data-testid="prediction-submit-button"
+                    disabled={!selectedMatch || selectedMatch.status !== "open" || isLoading}
+                  >
+                    <Zap className="h-4 w-4" />
+                    Save My Prediction
+                  </Button>
+                  <Button
+                    onClick={handleShareMyPicks}
+                    variant="outline"
+                    className="h-11 rounded-xl border-accent/60 bg-accent/10 text-accent hover:bg-accent/20"
+                    data-testid="prediction-share-button"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Share My Picks
+                  </Button>
+                </div>
+
+                <div
+                  className="inline-flex items-center gap-2 text-sm text-muted-foreground"
+                  data-testid="selected-match-participants-count"
+                >
+                  <Users className="h-4 w-4" />
+                  {predictions.length} participant(s) submitted
+                </div>
+
+                {!!predictions.length && (
+                  <div className="space-y-2" data-testid="participant-preview-list">
+                    {predictions.map((prediction) => (
+                      <div
+                        key={prediction.id}
+                        className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-sm"
+                        data-testid={`prediction-participant-row-${prediction.id}`}
+                      >
+                        <span className="inline-flex items-center gap-2" data-testid={`prediction-participant-name-${prediction.id}`}>
+                          <UserRound className="h-3.5 w-3.5 text-primary" />
+                          {prediction.participant_name}
+                        </span>
+                        <span className="text-xs text-muted-foreground" data-testid={`prediction-submitted-at-${prediction.id}`}>
+                          {new Date(prediction.submitted_at).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.section>
+
+          <motion.section {...entryMotion}>
+            <Card className="glass-surface border-border/60" data-testid="admin-results-card">
+              <CardHeader>
+                <CardTitle className="font-heading text-3xl uppercase tracking-tight">Post Actual Stats</CardTitle>
+                <CardDescription data-testid="admin-results-description">
+                  After match ends, post final stats to calculate winners based on closest picks.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {selectedMatch?.questions?.map((question) => (
+                  <div key={`actual-${question.key}`} className="space-y-2">
+                    <Label htmlFor={`actual-${question.key}`} data-testid={`actual-stat-label-${question.key}`}>
+                      Actual: {question.label}
+                    </Label>
+                    <Input
+                      id={`actual-${question.key}`}
+                      type={question.answer_type === "number" ? "number" : "text"}
+                      value={actualStats[question.key] ?? ""}
+                      onChange={(event) =>
+                        setActualStats((previous) => ({ ...previous, [question.key]: event.target.value }))
+                      }
+                      placeholder={question.placeholder}
+                      className="h-11 border-input/90 bg-muted/50"
+                      data-testid={`actual-stat-input-${question.key}`}
+                    />
+                  </div>
+                ))}
+                <Button
+                  onClick={handleFinalize}
+                  className="h-11 rounded-xl bg-accent text-accent-foreground hover:bg-accent/85"
+                  data-testid="publish-results-button"
+                  disabled={!selectedMatch || isLoading}
+                >
+                  <Activity className="h-4 w-4" />
+                  Finalize Results
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.section>
+
+          <motion.section {...entryMotion}>
+            <Card className="glass-surface border-border/60" data-testid="leaderboard-card">
+              <CardHeader>
+                <CardTitle className="font-heading text-3xl uppercase tracking-tight">Leaderboard</CardTitle>
+                <CardDescription data-testid="leaderboard-description">
+                  Closest prediction for each question gets one point.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {!results && (
+                  <div className="rounded-lg border border-border/60 bg-muted/30 px-4 py-6 text-sm text-muted-foreground" data-testid="leaderboard-empty-state">
+                    Finalize a match to view winners and points.
+                  </div>
+                )}
+
+                {results?.winners?.length > 0 && (
+                  <div className="rounded-xl border border-primary/60 bg-primary/10 p-4" data-testid="winner-banner">
+                    <p className="text-xs uppercase tracking-[0.16em] text-primary">Winner</p>
+                    <p className="mt-1 font-heading text-2xl uppercase" data-testid="winner-names">
+                      {results.winners.join(", ")}
+                    </p>
+                  </div>
+                )}
+
+                {results?.leaderboard?.map((entry, index) => (
+                  <div
+                    key={`${entry.participant_name}-${index}`}
+                    className="rounded-xl border border-border/70 bg-card/70 px-4 py-3"
+                    data-testid={`leaderboard-row-${index}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="inline-flex items-center gap-2 text-base" data-testid={`leaderboard-name-${index}`}>
+                        <Trophy className={`h-4 w-4 ${index === 0 ? "text-primary" : "text-accent"}`} />
+                        {entry.participant_name}
+                      </p>
+                      <p className="font-semibold" data-testid={`leaderboard-score-${index}`}>
+                        {entry.points} pts
+                      </p>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground" data-testid={`leaderboard-won-questions-${index}`}>
+                      Won: {entry.won_questions.join(", ") || "-"}
+                    </p>
+                  </div>
+                ))}
+
+                {!!results && (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="h-11 rounded-xl border-accent/60 bg-accent/10 text-accent hover:bg-accent/20"
+                    data-testid="share-final-results-button"
+                  >
+                    <a href={finalResultShareUrl} target="_blank" rel="noreferrer noopener">
+                      <Share2 className="h-4 w-4" />
+                      Share Final Result
+                    </a>
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </motion.section>
+        </main>
+
+        <div className="fixed bottom-6 left-1/2 z-40 w-[90%] max-w-sm -translate-x-1/2" data-testid="floating-share-container">
+          <Button
+            onClick={handleInviteShare}
+            className="h-12 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_20px_rgba(223,255,0,0.25)] hover:bg-primary/90"
+            data-testid="floating-share-invite-button"
+          >
+            <Share2 className="h-4 w-4" />
+            Challenge Friends on WhatsApp
+          </Button>
+        </div>
+
+        <Toaster richColors position="top-center" />
+        {isLoading && (
+          <div className="fixed right-4 top-4 z-50 rounded-full border border-primary/40 bg-background/90 px-4 py-2 text-xs uppercase tracking-[0.14em] text-primary" data-testid="loading-indicator">
+            syncing...
+          </div>
+        )}
+      </div>
+    </ThemeProvider>
   );
 }
 

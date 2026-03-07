@@ -1,34 +1,40 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+.stadium-grid {
+    background-image:
+        linear-gradient(
+            rgba(223, 255, 0, 0.06) 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            rgba(223, 255, 0, 0.06) 1px,
+            transparent 1px
+        );
+    background-size: 42px 42px;
+    mask-image: radial-gradient(circle at center, #000 35%, transparent 95%);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.glass-surface {
+    background: linear-gradient(
+        180deg,
+        rgba(18, 18, 18, 0.82) 0%,
+        rgba(10, 10, 10, 0.72) 100%
+    );
+    backdrop-filter: blur(14px);
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+button,
+a,
+input {
+    transition:
+        transform 0.25s ease,
+        background-color 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease,
+        color 0.25s ease;
 }
 
-.App-link {
-    color: #61dafb;
+*::selection {
+    background-color: rgba(223, 255, 0, 0.35);
+    color: #fff;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
-}

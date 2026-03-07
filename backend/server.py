@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,7 +6,7 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import Dict, List, Literal
 import uuid
 from datetime import datetime, timezone
 
@@ -26,45 +26,351 @@ app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+QUESTION_TEMPLATE = [
+    {
+        "key": "winner_team",
+        "label": "Match Winner (team name)",
+        "answer_type": "text",
+        "placeholder": "e.g. India"
+    },
+    {
+        "key": "top_performer",
+        "label": "Top Performer",
+        "answer_type": "text",
+        "placeholder": "e.g. Virat Kohli"
+    },
+    {
+        "key": "max_runs",
+        "label": "Highest Runs by a Player",
+        "answer_type": "number",
+        "placeholder": "e.g. 82"
+    },
+    {
+        "key": "max_wickets",
+        "label": "Most Wickets by a Bowler",
+        "answer_type": "number",
+        "placeholder": "e.g. 4"
+    }
+]
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Question(BaseModel):
+    key: str
+    label: str
+    answer_type: Literal["text", "number"]
+    placeholder: str
+
+
+class MatchCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+
+
+class MatchSummary(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    name: str
+    status: Literal["open", "finalized"]
+    created_at: str
+    updated_at: str
+    predictions_count: int
+
+
+class MatchDetail(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    name: str
+    status: Literal["open", "finalized"]
+    questions: List[Question]
+    created_at: str
+    updated_at: str
+    actual_stats: Dict[str, str]
+    winners: List[str]
+
+
+class PredictionSubmission(BaseModel):
+    participant_name: str = Field(min_length=1, max_length=80)
+    answers: Dict[str, str]
+
+
+class PredictionRecord(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    match_id: str
+    participant_name: str
+    answers: Dict[str, str]
+    submitted_at: str
+
+
+class ResultSubmission(BaseModel):
+    actual_stats: Dict[str, str]
+
+
+class LeaderboardEntry(BaseModel):
+    participant_name: str
+    points: int
+    won_questions: List[str]
+
+
+class MatchResults(BaseModel):
+    match_id: str
+    match_name: str
+    actual_stats: Dict[str, str]
+    winners: List[str]
+    question_winners: Dict[str, List[str]]
+    leaderboard: List[LeaderboardEntry]
+
+
+def sanitize_answers(raw_answers: Dict[str, str], questions: List[Dict]) -> Dict[str, str]:
+    normalized: Dict[str, str] = {}
+    for question in questions:
+        key = question["key"]
+        value = str(raw_answers.get(key, "")).strip()
+        if not value:
+            raise HTTPException(status_code=400, detail=f"Missing answer for '{question['label']}'")
+
+        if question["answer_type"] == "number":
+            try:
+                number = float(value)
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail=f"'{question['label']}' must be numeric") from error
+            normalized[key] = f"{number:g}"
+        else:
+            normalized[key] = value
+
+    received_keys = set(raw_answers.keys())
+    expected_keys = {question["key"] for question in questions}
+    if received_keys != expected_keys:
+        raise HTTPException(status_code=400, detail="Answer keys do not match the prediction template")
+
+    return normalized
+
+
+def get_distance(prediction_value: str, actual_value: str, answer_type: str) -> float:
+    if answer_type == "number":
+        return abs(float(prediction_value) - float(actual_value))
+    return 0.0 if prediction_value.strip().lower() == actual_value.strip().lower() else 1.0
+
+
+def calculate_results(predictions: List[Dict], actual_stats: Dict[str, str], questions: List[Dict]):
+    score_board: Dict[str, Dict] = {}
+    question_winners: Dict[str, List[str]] = {}
+
+    for prediction in predictions:
+        participant = prediction["participant_name"]
+        score_board[participant] = {
+            "participant_name": participant,
+            "points": 0,
+            "won_questions": []
+        }
+
+    for question in questions:
+        key = question["key"]
+        label = question["label"]
+        answer_type = question["answer_type"]
+        actual_value = actual_stats[key]
+
+        participant_distances = []
+        for prediction in predictions:
+            participant = prediction["participant_name"]
+            participant_answer = prediction["answers"][key]
+            distance = get_distance(participant_answer, actual_value, answer_type)
+            participant_distances.append((participant, distance))
+
+        min_distance = min(distance for _, distance in participant_distances)
+        winners_for_question = [
+            participant for participant, distance in participant_distances if distance == min_distance
+        ]
+
+        question_winners[label] = winners_for_question
+
+        for winner in winners_for_question:
+            score_board[winner]["points"] += 1
+            score_board[winner]["won_questions"].append(label)
+
+    leaderboard = [LeaderboardEntry(**entry) for entry in score_board.values()]
+    leaderboard.sort(key=lambda item: (-item.points, item.participant_name.lower()))
+    top_points = leaderboard[0].points if leaderboard else 0
+    winners = [entry.participant_name for entry in leaderboard if entry.points == top_points]
+
+    return leaderboard, winners, question_winners
 
 # Add your routes to the router instead of directly to app
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Cricket Predictor API is live"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.post("/matches", response_model=MatchDetail)
+async def create_match(payload: MatchCreate):
+    now_iso = utc_now_iso()
+    match_doc = {
+        "id": str(uuid.uuid4()),
+        "name": payload.name.strip(),
+        "status": "open",
+        "questions": QUESTION_TEMPLATE,
+        "created_at": now_iso,
+        "updated_at": now_iso,
+        "actual_stats": {},
+        "winners": []
+    }
+    await db.matches.insert_one(match_doc)
+    return MatchDetail(**match_doc)
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+
+@api_router.get("/matches", response_model=List[MatchSummary])
+async def get_matches():
+    matches = await db.matches.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    response: List[MatchSummary] = []
+    for match in matches:
+        predictions_count = await db.predictions.count_documents({"match_id": match["id"]})
+        response.append(
+            MatchSummary(
+                id=match["id"],
+                name=match["name"],
+                status=match["status"],
+                created_at=match["created_at"],
+                updated_at=match["updated_at"],
+                predictions_count=predictions_count
+            )
+        )
+    return response
+
+
+@api_router.get("/matches/{match_id}", response_model=MatchDetail)
+async def get_match_details(match_id: str):
+    match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    if not match:
+        raise HTTPException(status_code=404, detail="Match not found")
+    return MatchDetail(**match)
+
+
+@api_router.post("/matches/{match_id}/predictions", response_model=PredictionRecord)
+async def submit_match_prediction(match_id: str, payload: PredictionSubmission):
+    match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    if not match:
+        raise HTTPException(status_code=404, detail="Match not found")
+    if match["status"] != "open":
+        raise HTTPException(status_code=400, detail="Predictions are closed for this match")
+
+    normalized_answers = sanitize_answers(payload.answers, match["questions"])
+    participant_name = payload.participant_name.strip()
+    participant_key = participant_name.lower()
+    now_iso = utc_now_iso()
+
+    existing = await db.predictions.find_one(
+        {"match_id": match_id, "participant_key": participant_key},
+        {"_id": 0}
+    )
+
+    prediction_doc = {
+        "id": existing["id"] if existing else str(uuid.uuid4()),
+        "match_id": match_id,
+        "participant_name": participant_name,
+        "participant_key": participant_key,
+        "answers": normalized_answers,
+        "submitted_at": now_iso
+    }
+
+    if existing:
+        await db.predictions.update_one(
+            {"id": existing["id"]},
+            {"$set": prediction_doc}
+        )
+    else:
+        await db.predictions.insert_one(prediction_doc)
+
+    await db.matches.update_one({"id": match_id}, {"$set": {"updated_at": now_iso}})
+
+    return PredictionRecord(
+        id=prediction_doc["id"],
+        match_id=prediction_doc["match_id"],
+        participant_name=prediction_doc["participant_name"],
+        answers=prediction_doc["answers"],
+        submitted_at=prediction_doc["submitted_at"]
+    )
+
+
+@api_router.get("/matches/{match_id}/predictions", response_model=List[PredictionRecord])
+async def get_match_predictions(match_id: str):
+    match_exists = await db.matches.find_one({"id": match_id}, {"_id": 0, "id": 1})
+    if not match_exists:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    predictions = await db.predictions.find(
+        {"match_id": match_id},
+        {"_id": 0, "participant_key": 0}
+    ).sort("submitted_at", 1).to_list(2000)
+
+    return [PredictionRecord(**prediction) for prediction in predictions]
+
+
+@api_router.post("/matches/{match_id}/finalize", response_model=MatchResults)
+async def finalize_match_results(match_id: str, payload: ResultSubmission):
+    match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    if not match:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    predictions = await db.predictions.find(
+        {"match_id": match_id},
+        {"_id": 0, "participant_key": 0}
+    ).to_list(2000)
+
+    if not predictions:
+        raise HTTPException(status_code=400, detail="No predictions submitted for this match")
+
+    actual_stats = sanitize_answers(payload.actual_stats, match["questions"])
+    leaderboard, winners, question_winners = calculate_results(predictions, actual_stats, match["questions"])
+    now_iso = utc_now_iso()
+
+    await db.matches.update_one(
+        {"id": match_id},
+        {
+            "$set": {
+                "status": "finalized",
+                "actual_stats": actual_stats,
+                "winners": winners,
+                "leaderboard": [entry.model_dump() for entry in leaderboard],
+                "question_winners": question_winners,
+                "updated_at": now_iso
+            }
+        }
+    )
+
+    return MatchResults(
+        match_id=match_id,
+        match_name=match["name"],
+        actual_stats=actual_stats,
+        winners=winners,
+        question_winners=question_winners,
+        leaderboard=leaderboard
+    )
+
+
+@api_router.get("/matches/{match_id}/results", response_model=MatchResults)
+async def get_match_results(match_id: str):
+    match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    if not match:
+        raise HTTPException(status_code=404, detail="Match not found")
+    if match.get("status") != "finalized":
+        raise HTTPException(status_code=400, detail="Results are not finalized yet")
+
+    leaderboard_raw = match.get("leaderboard", [])
+    leaderboard = [LeaderboardEntry(**entry) for entry in leaderboard_raw]
+
+    return MatchResults(
+        match_id=match_id,
+        match_name=match["name"],
+        actual_stats=match.get("actual_stats", {}),
+        winners=match.get("winners", []),
+        question_winners=match.get("question_winners", {}),
+        leaderboard=leaderboard
+    )
 
 # Include the router in the main app
 app.include_router(api_router)
