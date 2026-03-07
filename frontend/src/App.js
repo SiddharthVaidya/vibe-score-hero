@@ -215,7 +215,7 @@ function App() {
       return;
     }
 
-    const text = `🏏 Join our Cricket Prediction Challenge!\n\nMatch: ${selectedMatch.name}\nSubmit your picks here: ${inviteUrl}`;
+    const text = `Join our Cricket Prediction Challenge!\n\nMatch: ${selectedMatch.name}\nSubmit your picks here: ${inviteUrl}`;
     window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
   };
 
@@ -229,15 +229,15 @@ function App() {
       .map((question) => `• ${question.label}: ${lastSubmittedPrediction.answers[question.key]}`)
       .join("\n");
 
-    const text = `🏏 I submitted my picks for ${selectedMatch.name}!\n\nName: ${lastSubmittedPrediction.participant_name}\n${picks}\n\nThink you can beat me? Join here: ${inviteUrl}`;
+    const text = `I submitted my picks for ${selectedMatch.name}!\n\nName: ${lastSubmittedPrediction.participant_name}\n${picks}\n\nThink you can beat me? Join here: ${inviteUrl}`;
     window.open(makeWhatsAppUrl(text), "_blank", "noopener,noreferrer");
   };
 
   const finalResultShareUrl = useMemo(() => {
     if (!results || !inviteUrl) return "";
     const winnerLine = results.winners.length
-      ? `🏆 Winner(s): ${results.winners.join(", ")}`
-      : "🏆 No winner yet";
+      ? `Winner(s): ${results.winners.join(", ")}`
+      : "No winner yet";
     const text = `Cricket Prediction Result\nMatch: ${results.match_name}\n${winnerLine}\nFull leaderboard available in app: ${inviteUrl}`;
     return makeWhatsAppUrl(text);
   }, [results, inviteUrl]);

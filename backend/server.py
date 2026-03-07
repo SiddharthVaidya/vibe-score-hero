@@ -5,7 +5,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Dict, List, Literal
 import uuid
 from datetime import datetime, timezone
@@ -68,6 +68,14 @@ class Question(BaseModel):
 class MatchCreate(BaseModel):
     name: str = Field(min_length=3, max_length=120)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Match name cannot be empty")
+        return normalized
+
 
 class MatchSummary(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -96,6 +104,14 @@ class MatchDetail(BaseModel):
 class PredictionSubmission(BaseModel):
     participant_name: str = Field(min_length=1, max_length=80)
     answers: Dict[str, str]
+
+    @field_validator("participant_name")
+    @classmethod
+    def validate_participant_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Participant name cannot be empty")
+        return normalized
 
 
 class PredictionRecord(BaseModel):
@@ -211,7 +227,7 @@ async def create_match(payload: MatchCreate):
     now_iso = utc_now_iso()
     match_doc = {
         "id": str(uuid.uuid4()),
-        "name": payload.name.strip(),
+        "name": payload.name,
         "status": "open",
         "questions": QUESTION_TEMPLATE,
         "created_at": now_iso,
@@ -259,7 +275,7 @@ async def submit_match_prediction(match_id: str, payload: PredictionSubmission):
         raise HTTPException(status_code=400, detail="Predictions are closed for this match")
 
     normalized_answers = sanitize_answers(payload.answers, match["questions"])
-    participant_name = payload.participant_name.strip()
+    participant_name = payload.participant_name
     participant_key = participant_name.lower()
     now_iso = utc_now_iso()
 
