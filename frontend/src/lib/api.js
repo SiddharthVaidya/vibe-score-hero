@@ -30,6 +30,19 @@ export const fetchPredictions = async (matchId) => {
   return response.data;
 };
 
+export const updateMatchQuestions = async (matchId, questions, adminPin) => {
+  const response = await axios.put(
+    `${API_BASE}/matches/${matchId}/questions`,
+    { questions },
+    {
+      headers: {
+        "x-admin-pin": adminPin,
+      },
+    },
+  );
+  return response.data;
+};
+
 export const submitPrediction = async (matchId, payload) => {
   const response = await axios.post(`${API_BASE}/matches/${matchId}/predictions`, payload);
   return response.data;

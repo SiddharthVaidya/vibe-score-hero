@@ -6,8 +6,10 @@ import {
   Activity,
   KeyRound,
   PlusCircle,
+  Save,
   Share2,
   Trophy,
+  Trash2,
   UserRound,
   Users,
   Zap,
@@ -31,6 +33,7 @@ import {
   fetchResults,
   finalizeMatch,
   submitPrediction,
+  updateMatchQuestions,
 } from "@/lib/api";
 
 const entryMotion = {
@@ -66,6 +69,7 @@ function App() {
   const [newMatchName, setNewMatchName] = useState("");
   const [adminPin, setAdminPin] = useState("");
   const [participantName, setParticipantName] = useState("");
+  const [editableQuestions, setEditableQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [actualStats, setActualStats] = useState({});
   const [lastSubmittedPrediction, setLastSubmittedPrediction] = useState(null);
@@ -90,6 +94,9 @@ function App() {
     if (!selectedMatchId) return "";
     return `${window.location.origin}?match=${selectedMatchId}`;
   }, [selectedMatchId]);
+
+  const isQuestionEditingLocked =
+    !selectedMatch || selectedMatch.status !== "open" || predictions.length > 0;
 
   const loadMatches = async (preferredMatchId = "") => {
     try {
@@ -130,6 +137,13 @@ function App() {
       setPredictions(predictionRows);
       setAnswers(buildAnswerMap(detail.questions));
       setActualStats(buildAnswerMap(detail.questions, detail.actual_stats));
+      setEditableQuestions(
+        detail.questions.map((question) => ({
+          label: question.label,
+          answer_type: question.answer_type,
+          placeholder: question.placeholder,
+        })),
+      );
 
       if (detail.status === "finalized") {
         const finalizedResults = await fetchResults(matchId);
@@ -169,6 +183,85 @@ function App() {
       await loadMatches(created.id);
     } catch (error) {
       toast.error(error?.response?.data?.detail || "Unable to create match");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleQuestionFieldChange = (index, field, value) => {
+    setEditableQuestions((previous) =>
+      previous.map((question, questionIndex) =>
+        questionIndex === index ? { ...question, [field]: value } : question,
+      ),
+    );
+  };
+
+  const handleAddQuestion = () => {
+    if (editableQuestions.length >= 10) {
+      toast.error("Maximum 10 questions allowed");
+      return;
+    }
+
+    setEditableQuestions((previous) => [
+      ...previous,
+      { label: "", answer_type: "text", placeholder: "Type your answer" },
+    ]);
+  };
+
+  const handleRemoveQuestion = (index) => {
+    if (editableQuestions.length <= 3) {
+      toast.error("At least 3 questions are required");
+      return;
+    }
+
+    setEditableQuestions((previous) => previous.filter((_, questionIndex) => questionIndex !== index));
+  };
+
+  const handleSaveQuestions = async () => {
+    if (!selectedMatchId) {
+      toast.error("Select a match first");
+      return;
+    }
+    if (!adminPin.trim()) {
+      toast.error("Admin PIN is required to save questions");
+      return;
+    }
+    if (editableQuestions.length < 3 || editableQuestions.length > 10) {
+      toast.error("Questions must be between 3 and 10");
+      return;
+    }
+
+    const hasBlankLabel = editableQuestions.some((question) => !question.label.trim());
+    if (hasBlankLabel) {
+      toast.error("Every question must have a label");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const updatedMatch = await updateMatchQuestions(
+        selectedMatchId,
+        editableQuestions.map((question) => ({
+          label: question.label.trim(),
+          answer_type: question.answer_type,
+          placeholder: question.placeholder?.trim() || undefined,
+        })),
+        adminPin.trim(),
+      );
+
+      setSelectedMatch(updatedMatch);
+      setEditableQuestions(
+        updatedMatch.questions.map((question) => ({
+          label: question.label,
+          answer_type: question.answer_type,
+          placeholder: question.placeholder,
+        })),
+      );
+      setAnswers(buildAnswerMap(updatedMatch.questions));
+      setActualStats(buildAnswerMap(updatedMatch.questions, updatedMatch.actual_stats));
+      toast.success("Questions updated for this match");
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Unable to update questions");
     } finally {
       setIsLoading(false);
     }
@@ -420,6 +513,110 @@ function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.section>
+
+          <motion.section {...entryMotion}>
+            <Card className="glass-surface border-border/60" data-testid="question-builder-card">
+              <CardHeader>
+                <CardTitle className="font-heading text-3xl uppercase tracking-tight">Admin Question Builder</CardTitle>
+                <CardDescription data-testid="question-builder-description">
+                  Customize questions per match (3 to 10). Editing is allowed only before first prediction.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="question-builder-status-banner">
+                  <span data-testid="question-builder-count">{editableQuestions.length} question(s)</span>
+                  <span data-testid="question-builder-lock-status">
+                    {isQuestionEditingLocked ? "Locked" : "Editable"}
+                  </span>
+                </div>
+                {isQuestionEditingLocked && (
+                  <p className="text-xs text-muted-foreground" data-testid="question-builder-lock-reason">
+                    Editing is disabled because this match already has predictions or is finalized.
+                  </p>
+                )}
+
+                {editableQuestions.map((question, index) => (
+                  <div
+                    key={`editable-question-${index}`}
+                    className="space-y-2 rounded-xl border border-border/60 bg-card/70 p-4"
+                    data-testid={`editable-question-row-${index}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground" data-testid={`editable-question-title-${index}`}>
+                        Question {index + 1}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveQuestion(index)}
+                        disabled={isQuestionEditingLocked || editableQuestions.length <= 3}
+                        data-testid={`remove-question-button-${index}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor={`editable-question-label-${index}`} data-testid={`editable-question-label-${index}`}>
+                        Question label
+                      </Label>
+                      <Input
+                        id={`editable-question-label-${index}`}
+                        value={question.label}
+                        onChange={(event) => handleQuestionFieldChange(index, "label", event.target.value)}
+                        disabled={isQuestionEditingLocked}
+                        placeholder="e.g. Total sixes by Team A"
+                        className="h-11 border-input/90 bg-muted/50"
+                        data-testid={`editable-question-input-${index}`}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor={`editable-question-type-${index}`} data-testid={`editable-question-type-label-${index}`}>
+                        Answer type
+                      </Label>
+                      <select
+                        id={`editable-question-type-${index}`}
+                        value={question.answer_type}
+                        onChange={(event) => handleQuestionFieldChange(index, "answer_type", event.target.value)}
+                        disabled={isQuestionEditingLocked}
+                        className="h-11 w-full rounded-md border border-input bg-muted/50 px-3 text-sm"
+                        data-testid={`editable-question-type-select-${index}`}
+                      >
+                        <option value="text">Text answer</option>
+                        <option value="number">Number answer</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddQuestion}
+                    disabled={isQuestionEditingLocked || editableQuestions.length >= 10}
+                    className="h-11 rounded-xl"
+                    data-testid="add-question-button"
+                  >
+                    <PlusCircle className="h-4 w-4" />
+                    Add Question
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleSaveQuestions}
+                    disabled={isQuestionEditingLocked || isLoading || !selectedMatchId}
+                    className="h-11 rounded-xl bg-accent text-accent-foreground hover:bg-accent/85"
+                    data-testid="save-questions-button"
+                  >
+                    <Save className="h-4 w-4" />
+                    Save Questions
+                  </Button>
                 </div>
               </CardContent>
             </Card>

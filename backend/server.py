@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Dict, List, Literal
 import uuid
+import re
 from datetime import datetime, timezone
 
 
@@ -76,6 +77,39 @@ class MatchCreate(BaseModel):
         if not normalized:
             raise ValueError("Match name cannot be empty")
         return normalized
+
+
+class QuestionUpdateItem(BaseModel):
+    label: str = Field(min_length=3, max_length=120)
+    answer_type: Literal["text", "number"]
+    placeholder: str | None = Field(default=None, max_length=120)
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Question label cannot be empty")
+        return normalized
+
+    @field_validator("placeholder")
+    @classmethod
+    def validate_placeholder(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        normalized = value.strip()
+        return normalized or None
+
+
+class MatchQuestionsUpdate(BaseModel):
+    questions: List[QuestionUpdateItem]
+
+    @field_validator("questions")
+    @classmethod
+    def validate_questions_count(cls, value: List[QuestionUpdateItem]) -> List[QuestionUpdateItem]:
+        if len(value) < 3 or len(value) > 10:
+            raise ValueError("Questions must be between 3 and 10")
+        return value
 
 
 class MatchSummary(BaseModel):
@@ -221,7 +255,37 @@ def calculate_results(predictions: List[Dict], actual_stats: Dict[str, str], que
 
 def verify_admin_pin(x_admin_pin: str | None):
     if x_admin_pin != admin_pin:
-        raise HTTPException(status_code=401, detail="Only admin can create matches")
+        raise HTTPException(status_code=401, detail="Only admin can perform this action")
+
+
+def build_custom_questions(question_items: List[QuestionUpdateItem]) -> List[Dict[str, str]]:
+    used_keys: set[str] = set()
+    output: List[Dict[str, str]] = []
+
+    for index, item in enumerate(question_items):
+        base_key = re.sub(r"[^a-z0-9]+", "_", item.label.strip().lower()).strip("_")
+        if not base_key:
+            base_key = f"question_{index + 1}"
+
+        key = base_key
+        suffix = 2
+        while key in used_keys:
+            key = f"{base_key}_{suffix}"
+            suffix += 1
+
+        used_keys.add(key)
+        default_placeholder = "Enter number" if item.answer_type == "number" else "Type your answer"
+
+        output.append(
+            {
+                "key": key,
+                "label": item.label,
+                "answer_type": item.answer_type,
+                "placeholder": item.placeholder or default_placeholder,
+            }
+        )
+
+    return output
 
 # Add your routes to the router instead of directly to app
 @api_router.get("/")
@@ -271,6 +335,42 @@ async def get_match_details(match_id: str):
     if not match:
         raise HTTPException(status_code=404, detail="Match not found")
     return MatchDetail(**match)
+
+
+@api_router.put("/matches/{match_id}/questions", response_model=MatchDetail)
+async def update_match_questions(
+    match_id: str,
+    payload: MatchQuestionsUpdate,
+    x_admin_pin: str | None = Header(default=None, alias="x-admin-pin")
+):
+    verify_admin_pin(x_admin_pin)
+    match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    if not match:
+        raise HTTPException(status_code=404, detail="Match not found")
+    if match["status"] != "open":
+        raise HTTPException(status_code=400, detail="Questions cannot be edited for finalized matches")
+
+    predictions_count = await db.predictions.count_documents({"match_id": match_id})
+    if predictions_count > 0:
+        raise HTTPException(status_code=400, detail="Questions can only be edited before first prediction")
+
+    custom_questions = build_custom_questions(payload.questions)
+    now_iso = utc_now_iso()
+
+    await db.matches.update_one(
+        {"id": match_id},
+        {
+            "$set": {
+                "questions": custom_questions,
+                "actual_stats": {},
+                "winners": [],
+                "updated_at": now_iso,
+            }
+        },
+    )
+
+    updated_match = await db.matches.find_one({"id": match_id}, {"_id": 0})
+    return MatchDetail(**updated_match)
 
 
 @api_router.post("/matches/{match_id}/predictions", response_model=PredictionRecord)
