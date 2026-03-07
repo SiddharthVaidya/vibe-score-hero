@@ -42,6 +42,7 @@ build a single page app to track cricket match predictions I want the following 
 - Participant view now hides admin controls (create/edit/finalize + other matches) and keeps leaderboard visible as read-only.
 - Mobile participant UX fixed: removed fixed floating share bar in participant mode and moved share actions inline to prevent input/button overlap.
 - Replaced external stadium background image dependency with local CSS-generated texture layers so the texture always renders even when external image hosts are blocked.
+- Added subtle animated stadium light sweeps (CSS-only with reduced-motion support) for richer live-match atmosphere.
 
 ## Prioritized Backlog
 

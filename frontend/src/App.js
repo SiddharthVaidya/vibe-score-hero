@@ -404,6 +404,10 @@ function App() {
         <div className="pointer-events-none absolute inset-0 opacity-20">
           <div className="stadium-texture-layer h-full w-full" data-testid="page-background-texture" />
         </div>
+        <div className="stadium-lights pointer-events-none absolute inset-0" data-testid="stadium-lights-layer">
+          <span className="stadium-light stadium-light-a" />
+          <span className="stadium-light stadium-light-b" />
+        </div>
         <div className="stadium-grid pointer-events-none absolute inset-0" />
 
         <main

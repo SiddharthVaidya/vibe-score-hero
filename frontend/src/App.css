@@ -38,6 +38,74 @@
         );
 }
 
+.stadium-lights {
+    overflow: hidden;
+    opacity: 0.52;
+    mix-blend-mode: screen;
+}
+
+.stadium-light {
+    position: absolute;
+    width: 58vmax;
+    height: 58vmax;
+    border-radius: 999px;
+    filter: blur(54px);
+    transform-origin: center;
+}
+
+.stadium-light-a {
+    top: -28vmax;
+    left: -12vmax;
+    background: radial-gradient(
+        circle at center,
+        rgba(223, 255, 0, 0.24) 0%,
+        rgba(223, 255, 0, 0.1) 38%,
+        rgba(223, 255, 0, 0) 72%
+    );
+    animation: stadium-light-sweep-a 9s ease-in-out infinite alternate;
+}
+
+.stadium-light-b {
+    top: -34vmax;
+    right: -14vmax;
+    background: radial-gradient(
+        circle at center,
+        rgba(0, 224, 255, 0.2) 0%,
+        rgba(0, 224, 255, 0.08) 42%,
+        rgba(0, 224, 255, 0) 75%
+    );
+    animation: stadium-light-sweep-b 11s ease-in-out infinite alternate;
+}
+
+@keyframes stadium-light-sweep-a {
+    0% {
+        transform: translateX(-8%) translateY(0%) scale(0.94);
+        opacity: 0.4;
+    }
+    100% {
+        transform: translateX(8%) translateY(4%) scale(1.07);
+        opacity: 0.72;
+    }
+}
+
+@keyframes stadium-light-sweep-b {
+    0% {
+        transform: translateX(6%) translateY(1%) scale(0.92);
+        opacity: 0.34;
+    }
+    100% {
+        transform: translateX(-10%) translateY(6%) scale(1.06);
+        opacity: 0.64;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stadium-light-a,
+    .stadium-light-b {
+        animation: none;
+    }
+}
+
 .glass-surface {
     background: linear-gradient(
         180deg,
