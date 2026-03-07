@@ -1,0 +1,155 @@
+{
+  "project_name": "Cricket Predictor",
+  "design_philosophy": {
+    "theme": "Dark Mode (Performance Pro)",
+    "archetype": "The Performance Pro",
+    "core_values": [
+      "High Contrast",
+      "Tactical Minimalism",
+      "Data Density",
+      "Social Energy"
+    ],
+    "mood_keywords": ["Electric", "Precise", "Stadium Night", "Competitive"]
+  },
+  "typography": {
+    "font_family": {
+      "heading": "\"Barlow Condensed\", sans-serif",
+      "body": "\"Manrope\", sans-serif",
+      "mono": "\"JetBrains Mono\", monospace"
+    },
+    "imports": [
+      "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Manrope:wght@300;400;500;600;700&display=swap"
+    ],
+    "scale": {
+      "display": "text-6xl font-extrabold tracking-tight uppercase",
+      "h1": "text-4xl font-bold tracking-tight uppercase",
+      "h2": "text-2xl font-semibold tracking-normal",
+      "h3": "text-xl font-medium text-foreground",
+      "body": "text-base font-normal text-muted-foreground leading-relaxed",
+      "caption": "text-xs font-medium text-muted-foreground uppercase tracking-widest"
+    }
+  },
+  "colors": {
+    "palette": {
+      "background": "#050505",
+      "foreground": "#FFFFFF",
+      "card": "#121212",
+      "card_foreground": "#FFFFFF",
+      "primary": "#DFFF00",
+      "primary_foreground": "#000000",
+      "secondary": "#262626",
+      "secondary_foreground": "#FFFFFF",
+      "muted": "#1A1A1A",
+      "muted_foreground": "#A3A3A3",
+      "accent": "#00E0FF",
+      "accent_foreground": "#000000",
+      "destructive": "#FF3B30",
+      "border": "#262626",
+      "input": "#262626",
+      "ring": "#DFFF00"
+    },
+    "gradients": {
+      "glow_green": "linear-gradient(135deg, #DFFF00 0%, #AACC00 100%)",
+      "glow_blue": "linear-gradient(135deg, #00E0FF 0%, #0099CC 100%)",
+      "dark_surface": "linear-gradient(180deg, #121212 0%, #0A0A0A 100%)"
+    }
+  },
+  "layout_strategies": {
+    "container": "max-w-md mx-auto min-h-screen bg-background text-foreground flex flex-col relative overflow-hidden",
+    "grid_system": "grid grid-cols-1 gap-4 p-4 pb-32",
+    "spacing": {
+      "section_gap": "gap-8",
+      "element_gap": "gap-4",
+      "padding_base": "p-4",
+      "padding_card": "p-5"
+    }
+  },
+  "components": [
+    {
+      "name": "Header",
+      "path": "src/components/Header.js",
+      "description": "Sticky top bar with match title and live status indicator.",
+      "styles": "sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/40 p-4 flex justify-between items-center",
+      "structure": [
+        "Logo/Icon (Left)",
+        "Match Title (Center - Condensed Font)",
+        "Live Badge (Right - Pulse Animation)"
+      ]
+    },
+    {
+      "name": "MatchSelector",
+      "path": "src/components/MatchSelector.js",
+      "description": "Horizontal scroll list of match cards.",
+      "styles": "flex overflow-x-auto snap-x snap-mandatory gap-4 p-4 scrollbar-hide",
+      "structure": "Cards with Team A vs Team B logos, date, and status."
+    },
+    {
+      "name": "PredictionCard",
+      "path": "src/components/PredictionCard.js",
+      "description": "Interactive card for a single prediction question.",
+      "styles": "bg-card border border-border/50 rounded-xl p-5 shadow-lg relative overflow-hidden group hover:border-primary/50 transition-colors duration-300",
+      "features": [
+        "Question Text (H3)",
+        "Input/Options (Shadcn UI components)",
+        "Status Indicator (Locked/Open)",
+        "Points Potential Badge"
+      ]
+    },
+    {
+      "name": "FloatingShare",
+      "path": "src/components/FloatingShare.js",
+      "description": "Primary Call-to-Action for WhatsApp sharing.",
+      "styles": "fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm",
+      "structure": "Button with WhatsApp Icon, 'Challenge Friends' text, Neon Green/Primary Background."
+    },
+    {
+      "name": "Leaderboard",
+      "path": "src/components/Leaderboard.js",
+      "description": "Ranked list of participants.",
+      "styles": "space-y-2 mt-8",
+      "structure": "List items with Rank #, Name, Points, and Trend Icon."
+    }
+  ],
+  "visual_enhancers": {
+    "borders": "1px solid rgba(255, 255, 255, 0.1)",
+    "shadows": "0 4px 20px -2px rgba(0, 0, 0, 0.5)",
+    "glassmorphism": "backdrop-filter: blur(12px); background: rgba(18, 18, 18, 0.7);",
+    "neon_glow": "box-shadow: 0 0 10px rgba(223, 255, 0, 0.2);"
+  },
+  "motion": {
+    "library": "framer-motion",
+    "presets": {
+      "card_entry": {
+        "initial": { "opacity": 0, "y": 20 },
+        "animate": { "opacity": 1, "y": 0 },
+        "transition": { "duration": 0.3 }
+      },
+      "tap": { "scale": 0.98 }
+    }
+  },
+  "accessibility": {
+    "contrast_check": "Ensure neon text is on dark background only.",
+    "focus_states": "ring-2 ring-primary ring-offset-2 ring-offset-background",
+    "touch_targets": "Minimum 44px height for all interactive elements."
+  },
+  "instructions_to_main_agent": [
+    "1. INSTALL GOOGLE FONTS: Add the import link to public/index.html head.",
+    "2. UPDATE TAILWIND CONFIG: Extend the theme with colors and fonts defined above.",
+    "3. GLOBAL CSS: Apply background color and font smoothing in index.css.",
+    "4. COMPONENTS: Use Lucide React icons for all UI elements (Trophy, Share2, User, Activity).",
+    "5. DATA-TESTID: Ensure every input and button has a distinctive data-testid.",
+    "6. MOBILE FIRST: Design specifically for 375px-430px width viewports.",
+    "7. NO GRADIENT TEXT on inputs or critical data, keep it legible.",
+    "8. USE SHADCN: Heavily customize Shadcn components (Card, Button, Input, Drawer, Dialog) to match the 'Performance Pro' theme."
+  ],
+  "universal_guidelines": [
+    "Do not use generic centered layouts.",
+    "Create depth through layered design elements.",
+    "Use glass-morphism effects with backdrop filters.",
+    "Every interaction needs micro-animations.",
+    "Use 2-3x more spacing than feels comfortable."
+  ],
+  "image_urls": {
+    "background_texture": "https://images.unsplash.com/photo-1629213506821-66c3c5c99446?q=80&w=2000&auto=format&fit=crop"
+  }
+}
