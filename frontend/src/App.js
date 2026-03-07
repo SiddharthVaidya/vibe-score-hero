@@ -61,6 +61,9 @@ const makeWhatsAppUrl = (text) => {
 };
 
 function App() {
+  const sharedMatchId = useMemo(() => new URLSearchParams(window.location.search).get("match") || "", []);
+  const isParticipantMode = Boolean(sharedMatchId);
+
   const [matches, setMatches] = useState([]);
   const [selectedMatchId, setSelectedMatchId] = useState("");
   const [selectedMatch, setSelectedMatch] = useState(null);
@@ -104,11 +107,9 @@ function App() {
       const list = await fetchMatches();
       setMatches(list);
 
-      const queryMatchId = new URLSearchParams(window.location.search).get("match");
       const candidateId =
         preferredMatchId ||
         selectedMatchId ||
-        (queryMatchId && list.some((item) => item.id === queryMatchId) ? queryMatchId : "") ||
         list[0]?.id ||
         "";
       setSelectedMatchId(candidateId);
@@ -159,8 +160,13 @@ function App() {
   };
 
   useEffect(() => {
+    if (isParticipantMode) {
+      setSelectedMatchId(sharedMatchId);
+      return;
+    }
+
     loadMatches();
-  }, []);
+  }, [isParticipantMode, sharedMatchId]);
 
   useEffect(() => {
     loadSelectedMatch(selectedMatchId);
@@ -300,6 +306,10 @@ function App() {
 
   const handleFinalize = async () => {
     if (!selectedMatch) return;
+    if (!adminPin.trim()) {
+      toast.error("Admin PIN is required to finalize results");
+      return;
+    }
 
     const allStatsFilled = selectedMatch.questions.every((question) =>
       String(actualStats[question.key] ?? "").trim(),
@@ -311,7 +321,11 @@ function App() {
 
     try {
       setIsLoading(true);
-      const finalized = await finalizeMatch(selectedMatchId, { actual_stats: actualStats });
+      const finalized = await finalizeMatch(
+        selectedMatchId,
+        { actual_stats: actualStats },
+        adminPin.trim(),
+      );
       setResults(finalized);
       setSelectedMatch((previous) =>
         previous
@@ -413,20 +427,29 @@ function App() {
                 {selectedMatch?.name || "Create or select a match"}
               </h1>
             </div>
-            <div
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
-                selectedMatch?.status === "finalized"
-                  ? "border-accent/70 bg-accent/15 text-accent"
-                  : "border-primary/70 bg-primary/15 text-primary"
-              }`}
-              data-testid="header-match-status"
-            >
-              <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
-              {selectedMatch?.status || "idle"}
+            <div className="flex flex-col items-end gap-2">
+              <div
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
+                  selectedMatch?.status === "finalized"
+                    ? "border-accent/70 bg-accent/15 text-accent"
+                    : "border-primary/70 bg-primary/15 text-primary"
+                }`}
+                data-testid="header-match-status"
+              >
+                <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
+                {selectedMatch?.status || "idle"}
+              </div>
+              <div
+                className="rounded-full border border-border/70 bg-muted/30 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+                data-testid="header-user-mode"
+              >
+                {isParticipantMode ? "Participant View" : "Admin View"}
+              </div>
             </div>
           </header>
 
-          <motion.section {...entryMotion}>
+          {!isParticipantMode && (
+            <motion.section {...entryMotion}>
             <Card className="glass-surface border-border/60 shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="match-setup-card">
               <CardHeader className="space-y-2">
                 <CardTitle className="font-heading text-3xl uppercase tracking-tight">Match Setup</CardTitle>
@@ -516,9 +539,11 @@ function App() {
                 </div>
               </CardContent>
             </Card>
-          </motion.section>
+            </motion.section>
+          )}
 
-          <motion.section {...entryMotion}>
+          {!isParticipantMode && (
+            <motion.section {...entryMotion}>
             <Card className="glass-surface border-border/60" data-testid="question-builder-card">
               <CardHeader>
                 <CardTitle className="font-heading text-3xl uppercase tracking-tight">Admin Question Builder</CardTitle>
@@ -620,14 +645,17 @@ function App() {
                 </div>
               </CardContent>
             </Card>
-          </motion.section>
+            </motion.section>
+          )}
 
           <motion.section {...entryMotion}>
             <Card className="glass-surface border-border/60" data-testid="prediction-card">
               <CardHeader>
                 <CardTitle className="font-heading text-3xl uppercase tracking-tight">Submit Prediction</CardTitle>
                 <CardDescription data-testid="prediction-description">
-                  Enter your name and answer all fixed match questions.
+                  {isParticipantMode
+                    ? "Enter your prediction for this match."
+                    : "Enter your name and answer all fixed match questions."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -685,15 +713,17 @@ function App() {
                   </Button>
                 </div>
 
-                <div
-                  className="inline-flex items-center gap-2 text-sm text-muted-foreground"
-                  data-testid="selected-match-participants-count"
-                >
-                  <Users className="h-4 w-4" />
-                  {predictions.length} participant(s) submitted
-                </div>
+                {!isParticipantMode && (
+                  <div
+                    className="inline-flex items-center gap-2 text-sm text-muted-foreground"
+                    data-testid="selected-match-participants-count"
+                  >
+                    <Users className="h-4 w-4" />
+                    {predictions.length} participant(s) submitted
+                  </div>
+                )}
 
-                {!!predictions.length && (
+                {!!predictions.length && !isParticipantMode && (
                   <div className="space-y-2" data-testid="participant-preview-list">
                     {predictions.map((prediction) => (
                       <div
@@ -716,7 +746,8 @@ function App() {
             </Card>
           </motion.section>
 
-          <motion.section {...entryMotion}>
+          {!isParticipantMode && (
+            <motion.section {...entryMotion}>
             <Card className="glass-surface border-border/60" data-testid="admin-results-card">
               <CardHeader>
                 <CardTitle className="font-heading text-3xl uppercase tracking-tight">Post Actual Stats</CardTitle>
@@ -754,7 +785,8 @@ function App() {
                 </Button>
               </CardContent>
             </Card>
-          </motion.section>
+            </motion.section>
+          )}
 
           <motion.section {...entryMotion}>
             <Card className="glass-surface border-border/60" data-testid="leaderboard-card">

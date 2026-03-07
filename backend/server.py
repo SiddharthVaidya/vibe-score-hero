@@ -434,7 +434,12 @@ async def get_match_predictions(match_id: str):
 
 
 @api_router.post("/matches/{match_id}/finalize", response_model=MatchResults)
-async def finalize_match_results(match_id: str, payload: ResultSubmission):
+async def finalize_match_results(
+    match_id: str,
+    payload: ResultSubmission,
+    x_admin_pin: str | None = Header(default=None, alias="x-admin-pin")
+):
+    verify_admin_pin(x_admin_pin)
     match = await db.matches.find_one({"id": match_id}, {"_id": 0})
     if not match:
         raise HTTPException(status_code=404, detail="Match not found")

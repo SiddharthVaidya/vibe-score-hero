@@ -48,8 +48,12 @@ export const submitPrediction = async (matchId, payload) => {
   return response.data;
 };
 
-export const finalizeMatch = async (matchId, payload) => {
-  const response = await axios.post(`${API_BASE}/matches/${matchId}/finalize`, payload);
+export const finalizeMatch = async (matchId, payload, adminPin) => {
+  const response = await axios.post(`${API_BASE}/matches/${matchId}/finalize`, payload, {
+    headers: {
+      "x-admin-pin": adminPin,
+    },
+  });
   return response.data;
 };
 

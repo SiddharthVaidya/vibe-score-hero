@@ -12,6 +12,7 @@ build a single page app to track cricket match predictions I want the following 
 - Participant identification: name only.
 - Winner logic: closest prediction per question wins that question.
 - WhatsApp sharing: invite link + participant submitted picks summary.
+- Role UX update: shared link opens participant view; normal app opens admin view. In participant view hide create/edit/finalize and hide other matches, but keep leaderboard read-only.
 
 ## Architecture Decisions
 - Frontend: React SPA with shadcn/ui components, framer-motion animations, dark neon theme.
@@ -20,6 +21,7 @@ build a single page app to track cricket match predictions I want the following 
 - Scoring logic: per-question closest-distance evaluation (numeric absolute diff, text exact/case-insensitive).
 - Validation: strip-aware validators to reject blank/whitespace names.
 - Admin access control: match creation requires backend-verified `x-admin-pin` header value from `ADMIN_PIN` env.
+- Participant/Admin mode split by URL context (`?match=` => participant mode) to simplify UI and reduce page length for participants.
 
 ## Implemented
 - Multi-match workflow: create match, list matches, select active match.
@@ -36,6 +38,8 @@ build a single page app to track cricket match predictions I want the following 
 - Styling system updated per design guidelines (fonts, spacing, dark tactical visual language).
 - Match creation is now admin-only via PIN input in UI and backend enforcement.
 - WhatsApp share flow now prefers `web.whatsapp.com`/`whatsapp://` with copy-link fallback for blocked environments.
+- Admin can customize per-match questions (text/number only), with enforced range 3-10 and lock after first prediction.
+- Participant view now hides admin controls (create/edit/finalize + other matches) and keeps leaderboard visible as read-only.
 
 ## Prioritized Backlog
 
