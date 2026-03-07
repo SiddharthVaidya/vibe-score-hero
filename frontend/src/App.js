@@ -411,7 +411,11 @@ function App() {
         </div>
         <div className="stadium-grid pointer-events-none absolute inset-0" />
 
-        <main className="relative mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 px-4 pb-32 pt-4">
+        <main
+          className={`relative mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 px-4 pt-4 ${
+            isParticipantMode ? "pb-16" : "pb-32"
+          }`}
+        >
           <header
             className="sticky top-0 z-30 flex items-center justify-between rounded-2xl border border-border/40 bg-background/80 px-4 py-3 backdrop-blur-xl"
             data-testid="match-header"
@@ -713,6 +717,28 @@ function App() {
                   </Button>
                 </div>
 
+                {isParticipantMode && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="participant-inline-share-actions">
+                    <Button
+                      onClick={handleInviteShare}
+                      variant="outline"
+                      className="h-10 rounded-xl border-primary/60 bg-primary/10 text-primary hover:bg-primary/20"
+                      data-testid="participant-inline-invite-button"
+                    >
+                      <Share2 className="h-4 w-4" />
+                      Share Invite
+                    </Button>
+                    <Button
+                      onClick={handleCopyInviteLink}
+                      variant="outline"
+                      className="h-10 rounded-xl border-border/70 bg-muted/40 text-xs uppercase tracking-[0.12em]"
+                      data-testid="participant-inline-copy-link-button"
+                    >
+                      Copy Invite Link
+                    </Button>
+                  </div>
+                )}
+
                 {!isParticipantMode && (
                   <div
                     className="inline-flex items-center gap-2 text-sm text-muted-foreground"
@@ -849,26 +875,28 @@ function App() {
           </motion.section>
         </main>
 
-        <div className="fixed bottom-6 left-1/2 z-40 w-[90%] max-w-sm -translate-x-1/2" data-testid="floating-share-container">
-          <div className="space-y-2">
-            <Button
-              onClick={handleInviteShare}
-              className="h-12 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_20px_rgba(223,255,0,0.25)] hover:bg-primary/90"
-              data-testid="floating-share-invite-button"
-            >
-              <Share2 className="h-4 w-4" />
-              Challenge Friends on WhatsApp
-            </Button>
-            <Button
-              onClick={handleCopyInviteLink}
-              variant="outline"
-              className="h-10 w-full rounded-2xl border-border/70 bg-background/80 text-xs uppercase tracking-[0.12em]"
-              data-testid="floating-copy-invite-link-button"
-            >
-              Copy Invite Link
-            </Button>
+        {!isParticipantMode && (
+          <div className="fixed bottom-6 left-1/2 z-40 w-[90%] max-w-sm -translate-x-1/2" data-testid="floating-share-container">
+            <div className="space-y-2">
+              <Button
+                onClick={handleInviteShare}
+                className="h-12 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_20px_rgba(223,255,0,0.25)] hover:bg-primary/90"
+                data-testid="floating-share-invite-button"
+              >
+                <Share2 className="h-4 w-4" />
+                Challenge Friends on WhatsApp
+              </Button>
+              <Button
+                onClick={handleCopyInviteLink}
+                variant="outline"
+                className="h-10 w-full rounded-2xl border-border/70 bg-background/80 text-xs uppercase tracking-[0.12em]"
+                data-testid="floating-copy-invite-link-button"
+              >
+                Copy Invite Link
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
         <Toaster richColors position="top-center" />
         {isLoading && (

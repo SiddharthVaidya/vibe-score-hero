@@ -40,6 +40,7 @@ build a single page app to track cricket match predictions I want the following 
 - WhatsApp share flow now prefers `web.whatsapp.com`/`whatsapp://` with copy-link fallback for blocked environments.
 - Admin can customize per-match questions (text/number only), with enforced range 3-10 and lock after first prediction.
 - Participant view now hides admin controls (create/edit/finalize + other matches) and keeps leaderboard visible as read-only.
+- Mobile participant UX fixed: removed fixed floating share bar in participant mode and moved share actions inline to prevent input/button overlap.
 
 ## Prioritized Backlog
 
