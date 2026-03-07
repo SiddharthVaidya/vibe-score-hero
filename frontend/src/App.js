@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { motion } from "framer-motion";
 import {
   Activity,
+  KeyRound,
   PlusCircle,
   Share2,
   Trophy,
@@ -63,6 +64,7 @@ function App() {
   const [predictions, setPredictions] = useState([]);
   const [results, setResults] = useState(null);
   const [newMatchName, setNewMatchName] = useState("");
+  const [adminPin, setAdminPin] = useState("");
   const [participantName, setParticipantName] = useState("");
   const [answers, setAnswers] = useState({});
   const [actualStats, setActualStats] = useState({});
@@ -155,9 +157,13 @@ function App() {
       toast.error("Please enter a match name");
       return;
     }
+    if (!adminPin.trim()) {
+      toast.error("Admin PIN is required to create a match");
+      return;
+    }
     try {
       setIsLoading(true);
-      const created = await createMatch(newMatchName.trim());
+      const created = await createMatch(newMatchName.trim(), adminPin.trim());
       setNewMatchName("");
       toast.success("Match created");
       await loadMatches(created.id);
@@ -336,6 +342,27 @@ function App() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="admin-pin" data-testid="admin-pin-label">
+                    Admin PIN (required to create match)
+                  </Label>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      id="admin-pin"
+                      type="password"
+                      value={adminPin}
+                      onChange={(event) => setAdminPin(event.target.value)}
+                      placeholder="Enter admin PIN"
+                      className="h-11 border-input/90 bg-muted/50 pl-9"
+                      data-testid="admin-pin-input"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground" data-testid="admin-pin-help-text">
+                    Only admin should know this PIN.
+                  </p>
+                </div>
+
                 <div className="space-y-2">
                   <Label htmlFor="new-match" data-testid="create-match-label">
                     New Match Name

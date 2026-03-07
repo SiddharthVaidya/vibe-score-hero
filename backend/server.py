@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Header
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -18,6 +18,7 @@ load_dotenv(ROOT_DIR / '.env')
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
+admin_pin = os.environ['ADMIN_PIN']
 
 # Create the main app without a prefix
 app = FastAPI()
@@ -217,13 +218,19 @@ def calculate_results(predictions: List[Dict], actual_stats: Dict[str, str], que
 
     return leaderboard, winners, question_winners
 
+
+def verify_admin_pin(x_admin_pin: str | None):
+    if x_admin_pin != admin_pin:
+        raise HTTPException(status_code=401, detail="Only admin can create matches")
+
 # Add your routes to the router instead of directly to app
 @api_router.get("/")
 async def root():
     return {"message": "Cricket Predictor API is live"}
 
 @api_router.post("/matches", response_model=MatchDetail)
-async def create_match(payload: MatchCreate):
+async def create_match(payload: MatchCreate, x_admin_pin: str | None = Header(default=None, alias="x-admin-pin")):
+    verify_admin_pin(x_admin_pin)
     now_iso = utc_now_iso()
     match_doc = {
         "id": str(uuid.uuid4()),

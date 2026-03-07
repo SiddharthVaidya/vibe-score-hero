@@ -7,8 +7,16 @@ export const fetchMatches = async () => {
   return response.data;
 };
 
-export const createMatch = async (name) => {
-  const response = await axios.post(`${API_BASE}/matches`, { name });
+export const createMatch = async (name, adminPin) => {
+  const response = await axios.post(
+    `${API_BASE}/matches`,
+    { name },
+    {
+      headers: {
+        "x-admin-pin": adminPin,
+      },
+    },
+  );
   return response.data;
 };
 

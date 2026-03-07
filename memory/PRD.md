@@ -19,6 +19,7 @@ build a single page app to track cricket match predictions I want the following 
 - Data model: `matches` collection and `predictions` collection with normalized answer templates.
 - Scoring logic: per-question closest-distance evaluation (numeric absolute diff, text exact/case-insensitive).
 - Validation: strip-aware validators to reject blank/whitespace names.
+- Admin access control: match creation requires backend-verified `x-admin-pin` header value from `ADMIN_PIN` env.
 
 ## Implemented
 - Multi-match workflow: create match, list matches, select active match.
@@ -33,6 +34,8 @@ build a single page app to track cricket match predictions I want the following 
 - Leaderboard: closest-per-question point system and winner banner.
 - Added comprehensive `data-testid` attributes for interactive and critical UI elements.
 - Styling system updated per design guidelines (fonts, spacing, dark tactical visual language).
+- Match creation is now admin-only via PIN input in UI and backend enforcement.
+- WhatsApp share flow now prefers `web.whatsapp.com`/`whatsapp://` with copy-link fallback for blocked environments.
 
 ## Prioritized Backlog
 
