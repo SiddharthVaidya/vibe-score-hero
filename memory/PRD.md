@@ -41,6 +41,7 @@ build a single page app to track cricket match predictions I want the following 
 - Admin can customize per-match questions (text/number only), with enforced range 3-10 and lock after first prediction.
 - Participant view now hides admin controls (create/edit/finalize + other matches) and keeps leaderboard visible as read-only.
 - Mobile participant UX fixed: removed fixed floating share bar in participant mode and moved share actions inline to prevent input/button overlap.
+- Replaced external stadium background image dependency with local CSS-generated texture layers so the texture always renders even when external image hosts are blocked.
 
 ## Prioritized Backlog
 

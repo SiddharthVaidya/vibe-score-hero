@@ -402,12 +402,7 @@ function App() {
     <ThemeProvider attribute="class" forcedTheme="dark" defaultTheme="dark" enableSystem={false}>
       <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground" data-testid="cricket-predictor-page">
         <div className="pointer-events-none absolute inset-0 opacity-20">
-          <img
-            src="https://images.unsplash.com/photo-1629213506821-66c3c5c99446?q=80&w=2000&auto=format&fit=crop"
-            alt="stadium texture"
-            className="h-full w-full object-cover object-center"
-            data-testid="page-background-texture"
-          />
+          <div className="stadium-texture-layer h-full w-full" data-testid="page-background-texture" />
         </div>
         <div className="stadium-grid pointer-events-none absolute inset-0" />
 
